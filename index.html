@@ -53,7 +53,7 @@ dialog input,dialog select,#q{width:100%;padding:10px;border:1px solid var(--lin
 .b .seg,.b .seg button,.b .primary,.b .tabs button{border-radius:99px}
 .b .seg [aria-pressed=true]{background:var(--acc);color:var(--bg)}
 </style></head><body>
-<main><header><b>Haushaltsbuch</b><div class="nav"><button id="prev" aria-label="Voriger Monat">‹</button><span id="month"></span><button id="next" aria-label="Nächster Monat">›</button></div></header>
+<main><header><b>Haushaltsbuch</b><div class="nav"><button id="prev" aria-label="Zurück">‹</button><span id="month"></span><button id="next" aria-label="Weiter">›</button></div></header>
 <div id="view"></div>
 <p class="note"><span id="st" role="status"></span> <button id="cfg" style="text-decoration:underline">Verbindung</button></p></main>
 <nav class="tabs"><button data-t="o">Übersicht</button><button data-t="p">Posten</button></nav>
@@ -87,18 +87,20 @@ const freq={0:'einmalig',1:'monatlich',3:'vierteljährlich',6:'halbjährlich',12
 const row=(p,v)=>`<button class="item" data-e="${items.indexOf(p)}"><span>${esc(p.n)}<span class="sub">${p.w}, ${freq[p.f]}</span></span><span style="color:${cats[p.c]=='in'?'var(--save)':'inherit'}">${cats[p.c]=='in'?'+ ':''}${eur(v)}</span></button>`;
 const seg=(a,sel,k)=>a.map(([v,l])=>`<button data-${k}="${v}" aria-pressed="${v==sel}">${l}</button>`).join('');
 function render(){
-$('#month').textContent=name(cur);
+const Y=Math.floor(cur/12),yr=avg&&tab=='o';$('#month').textContent=yr?Y:name(cur);
+const pv=p=>avg?[...Array(12)].reduce((a,_,k)=>a+val(p,Y*12+k),0)/12:val(p,cur),tot=t=>mine().filter(p=>cats[p.c]==t).reduce((a,p)=>a+pv(p),0);
+
 document.querySelectorAll('.tabs button').forEach(b=>b.toggleAttribute('aria-current',0)||b.dataset.t==tab&&b.setAttribute('aria-current','page'));
 if(tab=='p'){$('#view').innerHTML=`<div class="row" style="margin:18px 0"><input id="q" placeholder="Posten suchen" aria-label="Posten suchen" value="${esc(q)}"><button class="primary" id="add" style="white-space:nowrap">Neuer Posten</button></div>`+[['in','Einnahmen'],['out','Ausgaben'],['save','Sparen']].map(([t,l])=>`<section style="margin-bottom:14px"><h2>${l}</h2>${mine().filter(p=>cats[p.c]==t&&(p.n+p.c).toLowerCase().includes(q.toLowerCase())).map(p=>row(p,p.a)).join('')||'<p class="sub">Keine Posten. Lege oben einen neuen an.</p>'}</section>`).join('');return}
-const i=sum(cur,'in'),o=sum(cur,'out'),s=sum(cur,'save'),l=i-o-s,base=Math.max(i,o+s)||1;
-const list=Object.keys(cats).filter(c=>cats[c]!='in').map(c=>({c,v:mine().filter(p=>p.c==c).reduce((a,p)=>a+val(p,cur),0)})).filter(x=>x.v).sort((a,b)=>b.v-a.v);
-const months=[...Array(12)].map((_,k)=>cur-2+k),left=months.map(m=>sum(m,'in')-sum(m,'out')-sum(m,'save')),max=Math.max(...left.map(Math.abs))||1;
-$('#view').innerHTML=`<div class="seg">${seg([['0','Abbuchungen'],['1','Monatsschnitt']],avg?'1':'0','a')}</div>
-<div class="hero"><p>${l<0?'Diesen Monat fehlen':'Diesen Monat bleiben übrig'}</p><div class="big" style="color:${l<0?'var(--neg)':'inherit'}">${eur(Math.abs(l))}</div>
+const i=tot('in'),o=tot('out'),s=tot('save'),l=i-o-s,base=Math.max(i,o+s)||1;
+const list=Object.keys(cats).filter(c=>cats[c]!='in').map(c=>({c,v:mine().filter(p=>p.c==c).reduce((a,p)=>a+pv(p),0)})).filter(x=>x.v).sort((a,b)=>b.v-a.v);
+const months=[...Array(12)].map((_,k)=>avg?Y*12+k:cur-2+k),left=months.map(m=>sum(m,'in')-sum(m,'out')-sum(m,'save')),max=Math.max(...left.map(Math.abs))||1;
+$('#view').innerHTML=`<div class="seg">${seg([['0','Monat'],['1','Jahresschnitt']],avg?'1':'0','a')}</div>
+<div class="hero"><p>${avg?`${Y} ${l<0?'fehlen':'bleiben'} im Schnitt pro Monat${l<0?'':' übrig'}`:`Im ${name(cur)} ${l<0?'fehlen':'bleiben übrig'}`}</p><div class="big" style="color:${l<0?'var(--neg)':'inherit'}">${eur(Math.abs(l))}</div>
 <div class="flow"><span style="width:${o/base*100}%;background:var(--fix)"></span><span style="width:${s/base*100}%;background:var(--save)"></span><span style="width:${Math.max(l,0)/base*100}%;background:var(--left)"></span></div>
 <div class="legend"><div><span>Einnahmen</span><strong>${eur(i)}</strong></div><div><span><i style="background:var(--fix)"></i>Ausgaben</span><strong>${eur(o)}</strong></div><div><span><i style="background:var(--save)"></i>Gespart</span><strong>${eur(s)}</strong></div><div><span>Sparquote</span><strong>${i?Math.round(s/i*100):0} %</strong></div></div></div>
-<div class="grid"><section><h2>Wohin das Geld geht</h2>${list.map(({c,v})=>`<button class="cat" data-c="${esc(c)}" aria-expanded="${open==c}"><span class="row"><span>${esc(c)}</span><strong>${eur(v)}</strong></span><div class="bar" style="width:${v/list[0].v*100}%;background:var(--${cats[c]=='save'?'save':'fix'})"></div></button>${open==c?'<div class="in">'+mine().filter(p=>p.c==c&&val(p,cur)).map(p=>row(p,val(p,cur))).join('')+'</div>':''}`).join('')||'<p class="sub">In diesem Monat ist nichts erfasst.</p>'}</section>
-<section><h2>Was übrig bleibt, Monat für Monat</h2><div class="chart">${months.map((m,k)=>`<button data-m="${m}" aria-current="${m==cur}" title="${name(m)}: ${eur(left[k])}"><em style="height:${Math.abs(left[k])/max*120}px;${left[k]<0?'background:var(--neg)':''}"></em>${name(m).slice(0,3)}</button>`).join('')}</div><p class="sub">Antippen, um den Monat zu öffnen. Rot bedeutet Minus.</p></section></div>`}
+<div class="grid"><section><h2>Wohin das Geld geht</h2>${list.map(({c,v})=>`<button class="cat" data-c="${esc(c)}" aria-expanded="${open==c}"><span class="row"><span>${esc(c)}</span><strong>${eur(v)}</strong></span><div class="bar" style="width:${v/list[0].v*100}%;background:var(--${cats[c]=='save'?'save':'fix'})"></div></button>${open==c?'<div class="in">'+mine().filter(p=>p.c==c&&pv(p)).map(p=>row(p,pv(p))).join('')+'</div>':''}`).join('')||'<p class="sub">In diesem Zeitraum ist nichts erfasst.</p>'}</section>
+<section><h2>Was übrig bleibt, Monat für Monat</h2><div class="chart">${months.map((m,k)=>`<button data-m="${m}" aria-current="${!avg&&m==cur}" title="${name(m)}: ${eur(left[k])}"><em style="height:${Math.abs(left[k])/max*120}px;${left[k]<0?'background:var(--neg)':''}"></em>${name(m).slice(0,3)}</button>`).join('')}</div><p class="sub">Antippen, um den Monat zu öffnen. Rot bedeutet Minus.</p></section></div>`}
 const f=$('#f');
 function form(k){edit=k;editId=k===null?null:items[k].id;const p=k===null?{n:'',w:'Familie',a:'',c:'Lebensmittel',f:0,s:iso(cur),e:''}:items[k];f.c.innerHTML=Object.keys(cats).map(c=>`<option>${esc(c)}</option>`).join('')+'<option value="+">Neue Kategorie anlegen</option>';for(const x of ['n','w','a','c','f','s','e'])f[x].value=p[x];$('#nc').hidden=true;f.cn.required=false;$('#dt').textContent=k===null?'Neuer Posten':'Posten bearbeiten';$('#del').style.visibility=k===null?'hidden':'visible';$('#del').textContent='Löschen';$('#dlg').showModal()}
 f.c.onchange=()=>{$('#nc').hidden=f.c.value!='+';f.cn.required=f.c.value=='+'};
@@ -108,8 +110,8 @@ const p=d(f.n.value,f.w.value,+f.a.value,c,+f.f.value,f.s.value||iso(cur),f.e.va
 commit(x=>{if(t&&!x.cats[c])x.cats[c]=t;const k=x.items.findIndex(y=>y.id==p.id);k<0?x.items.push(p):x.items[k]=p},p.n)};
 $('#cancel').onclick=()=>$('#dlg').close();
 $('#del').onclick=e=>{if(e.target.textContent=='Löschen'){e.target.textContent='Wirklich löschen?';return}const id=editId,n=items[edit].n;$('#dlg').close();commit(x=>{x.items=x.items.filter(y=>y.id!=id)},n)};
-$('#prev').onclick=()=>{cur--;render()};$('#next').onclick=()=>{cur++;render()};
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=b.dataset;if(x.a)avg=x.a=='1';else if(x.t){tab=x.t;scrollTo(0,0)}else if(x.c)open=open==x.c?'':x.c;else if(x.m)cur=+x.m;else if(x.e)return form(+x.e);else if(b.id=='add')return form(null);else return;render()});
+const step=()=>avg&&tab=='o'?12:1;$('#prev').onclick=()=>{cur-=step();render()};$('#next').onclick=()=>{cur+=step();render()};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=b.dataset;if(x.a)avg=x.a=='1';else if(x.t){tab=x.t;scrollTo(0,0)}else if(x.c)open=open==x.c?'':x.c;else if(x.m){cur=+x.m;avg=false}else if(x.e)return form(+x.e);else if(b.id=='add')return form(null);else return;render()});
 document.addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;render();const n=$('#q');n.focus();n.setSelectionRange(q.length,q.length)}});
 let conn=null;try{conn=JSON.parse(localStorage.getItem('hb-conn'))}catch(e){}
 const base=JSON.stringify(cats),status=t=>$('#st').textContent=t;
