@@ -1,0 +1,1 @@
+{"name": "Haushaltsbuch", "short_name": "Haushalt", "display": "standalone", "start_url": "./", "background_color": "#16367a", "theme_color": "#16367a", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
