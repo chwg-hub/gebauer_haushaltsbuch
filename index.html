@@ -52,11 +52,16 @@ dialog input,dialog select,#q{width:100%;padding:10px;border:1px solid var(--lin
 .b .bar{height:10px;border-radius:99px}.b .cat{border:0}.b .chart em{border-radius:99px}
 .b .seg,.b .seg button,.b .primary,.b .tabs button{border-radius:99px}
 .b .seg [aria-pressed=true]{background:var(--acc);color:var(--bg)}
+.tabs button{flex:1;max-width:170px}
+.hf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 10px;align-items:end}
+#view .hf input,.ph input{width:100%;min-width:0;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--s);color:var(--ink);font-size:16px;margin-top:3px}
+.ph{border-top:1px solid var(--line);padding:10px 0}
+.ck{display:inline-flex;gap:6px;align-items:center;margin:8px 14px 0 0;color:var(--ink)}
 </style></head><body>
 <main><header><b>Haushaltsbuch</b><div class="nav"><button id="prev" aria-label="Zurück">‹</button><span id="month"></span><button id="next" aria-label="Weiter">›</button></div></header>
 <div id="view"></div>
 <p class="note"><span id="st" role="status"></span> <button id="cfg" style="text-decoration:underline">Verbindung</button></p></main>
-<nav class="tabs"><button data-t="o">Übersicht</button><button data-t="p">Posten</button></nav>
+<nav class="tabs"><button data-t="o">Übersicht</button><button data-t="p">Posten</button><button data-t="h">Eigenheim</button></nav>
 <dialog id="dlg"><form method="dialog" id="f">
 <h2 id="dt"></h2>
 <label>Bezeichnung<input name="n" required></label>
@@ -88,10 +93,11 @@ const freq={0:'einmalig',1:'monatlich',3:'vierteljährlich',6:'halbjährlich',12
 const row=(p,v)=>`<button class="item" data-e="${items.indexOf(p)}"><span>${esc(p.n)}<span class="sub">${p.w}, ${freq[p.f]}${idx(p.s)>cur?', ab '+name(idx(p.s)):''}${p.e?', bis '+name(idx(p.e)):''}</span></span><span style="color:${cats[p.c]=='in'?'var(--save)':'inherit'}">${cats[p.c]=='in'?'+ ':''}${eur(v)}</span></button>`;
 const seg=(a,sel,k)=>a.map(([v,l])=>`<button data-${k}="${v}" aria-pressed="${v==sel}">${l}</button>`).join('');
 function render(){
-const Y=Math.floor(cur/12),yr=avg&&tab=='o';$('#month').textContent=yr?Y:name(cur);
+const Y=Math.floor(cur/12),yr=avg&&tab=='o';$('#month').textContent=yr?Y:name(cur);$('.nav').style.visibility=tab=='h'?'hidden':'';
 const pv=p=>avg?[...Array(12)].reduce((a,_,k)=>a+val(p,Y*12+k),0)/12:val(p,cur),tot=t=>mine().filter(p=>cats[p.c]==t).reduce((a,p)=>a+pv(p),0);
 
 document.querySelectorAll('.tabs button').forEach(b=>b.toggleAttribute('aria-current',0)||b.dataset.t==tab&&b.setAttribute('aria-current','page'));
+if(tab=='h'){$('#view').innerHTML=hausView();return}
 if(tab=='p'){$('#view').innerHTML=`<div class="row" style="margin:18px 0"><input id="q" placeholder="Posten suchen" aria-label="Posten suchen" value="${esc(q)}"><button class="primary" id="add" style="white-space:nowrap">Neuer Posten</button></div>`+[['in','Einnahmen'],['out','Ausgaben'],['save','Sparen']].map(([t,l])=>`<section style="margin-bottom:14px"><h2>${l}</h2>${mine().filter(p=>cats[p.c]==t&&(p.n+p.c).toLowerCase().includes(q.toLowerCase())).map(p=>row(p,p.a)).join('')||'<p class="sub">Keine Posten. Lege oben einen neuen an.</p>'}</section>`).join('');return}
 const i=tot('in'),o=tot('out'),s=tot('save'),l=i-o-s,base=Math.max(i,o+s)||1;
 const list=Object.keys(cats).filter(c=>cats[c]!='in').map(c=>({c,v:mine().filter(p=>p.c==c).reduce((a,p)=>a+pv(p),0)})).filter(x=>x.v).sort((a,b)=>b.v-a.v);
@@ -103,6 +109,41 @@ $('#view').innerHTML=`<div class="seg">${seg([['0','Monat'],['1','Jahresschnitt'
 ${avg?'':`<section style="margin-bottom:16px"><h2>Anstehend in den nächsten 3 Monaten</h2>${[1,2,3].flatMap(k=>mine().filter(p=>cats[p.c]!='in'&&p.f!=1&&val(p,cur+k)).map(p=>`<button class="item" data-e="${items.indexOf(p)}"><span>${esc(p.n)}<span class="sub">${name(cur+k)}</span></span><span>${eur(val(p,cur+k))}</span></button>`)).join('')||'<p class="sub">Außer den monatlichen Posten steht nichts an.</p>'}</section>`}
 <div class="grid" style="${avg?'grid-template-columns:1fr':''}"><section><h2>Wohin das Geld geht</h2>${list.map(({c,v})=>`<button class="cat" data-c="${esc(c)}" aria-expanded="${open==c}"><span class="row"><span>${esc(c)}</span><strong>${eur(v)}</strong></span><div class="bar" style="width:${v/list[0].v*100}%;background:var(--${cats[c]=='save'?'save':'fix'})"></div></button>${open==c?'<div class="in">'+mine().filter(p=>p.c==c&&pv(p)).map(p=>row(p,pv(p))).join('')+'</div>':''}`).join('')||'<p class="sub">In diesem Zeitraum ist nichts erfasst.</p>'}</section>
 ${avg?'':`<section><h2>Was übrig bleibt, Monat für Monat</h2><div class="chart">${months.map((m,k)=>`<button data-m="${m}" aria-current="${!avg&&m==cur}" title="${name(m)}: ${eur(left[k])}"><em style="height:${Math.abs(left[k])/max*120}px;${left[k]<0?'background:var(--neg)':''}"></em>${name(m).slice(0,3)}</button>`).join('')}</div><p class="sub">Antippen, um den Monat zu öffnen. Rot bedeutet Minus.</p></section>`}</div>`}
+/* Eigenheim */
+let haus=null,H=null,dirty=false;
+const HF=[['Gesuchtes oder konkretes Haus',[['preis','Kaufpreis in €',''],['mod','Umbau, Küche, Umzug in €',20000]]],
+['Kaufnebenkosten in %',[['gst','Grunderwerbsteuer',6.5],['not','Notar und Grundbuch',2],['mak','Makler, euer Anteil',3.57]]],
+['Eigene Mittel',[['ek','Eigenkapital in €',0],['fam','Geld aus der Familie in €',0],['bg','Bausparguthaben in €',0]]],
+['Bankdarlehen',[['z','Sollzins % pro Jahr',4],['t','Anfangstilgung %',2],['jz','Zinsbindung in Jahren',15]]],
+['Bauspar- und Förderdarlehen',[['bd','Bauspardarlehen in €',0],['br','Bausparrate pro Monat in €',0],['fd','Förderdarlehen in €',0],['fz','Förderzins %',0],['ft','Fördertilgung %',2]]],
+['Leben im Haus, pro Monat',[['lk','Nebenkosten und Rücklage in €',600],['puf','Sicherheitspuffer in €',300]]]];
+function draft(){if(dirty&&H)return;H=JSON.parse(JSON.stringify(haus||{v:{},weg:['Miete'],ph:[{n:'Elternzeit',s:iso(cur)},{n:'Teilzeit',s:iso(cur+12)},{n:'Beide wieder mehr',s:iso(cur+48)}]}))}
+const num=k=>{const x=H.v[k];if(x!==undefined&&x!=='')return +x;for(const g of HF)for(const f of g[1])if(f[0]==k)return +f[2]||0};
+function phases(){const l=H.ph.filter(x=>x.s).sort((a,b)=>idx(a.s)-idx(b.s));return l.map((x,k)=>{const a=idx(x.s),n=l[k+1]?Math.max(1,Math.min(12,idx(l[k+1].s)-a)):12;
+const avgOf=ok=>{let t=0;for(let m=a;m<a+n;m++)for(const p of items){const s=idx(p.s),e=idx(p.e);if(+p.f&&ok(p)&&m>=s&&(e===null||m<=e))t+=p.a/p.f}return t/n};
+const bi=avgOf(p=>cats[p.c]=='in'),bo=avgOf(p=>cats[p.c]!='in'&&!H.weg.includes(p.c)),i=x.i===undefined||x.i===''?bi:+x.i,o=x.o===undefined||x.o===''?bo:+x.o;
+return{x,bi,bo,free:i-o-num('lk')-num('puf')}})}
+function calc(){const P=phases();if(!P.length)return'<section><p>Legt mindestens eine Phase mit Startmonat an.</p></section>';
+const q=(num('z')+num('t'))/1200,nk=(num('gst')+num('not')+num('mak'))/100,fr=num('fd')*(num('fz')+num('ft'))/1200,other=fr+(num('bd')?num('br'):0),own=num('ek')+num('fam')+num('bg'),ext=num('fd')+num('bd');
+const min=P.reduce((a,b)=>b.free<a.free?b:a),room=min.free-other,loan=q>0?Math.max(0,room)/q:0,max=Math.max(0,(own+ext+loan-num('mod'))/(1+nk)),price=num('preis');
+const line=(a,b)=>`<div class="item"><span>${a}</span><strong>${b}</strong></div>`;
+let out=`<div class="hero"><p>${room<0?'In der engsten Phase reicht es derzeit nicht':'So teuer darf euer Haus höchstens sein'}</p><div class="big">${room<0?eur(room)+' / Monat':eur(max)}</div><p>Engste Phase: ${esc(min.x.n)}</p></div>`;
+let rate=null;
+if(price){const total=price*(1+nk)+num('mod'),L=Math.max(0,total-own-ext);rate=L*q+other;let r=L;for(let m=0;m<num('jz')*12&&r>0;m++)r=Math.max(0,r+r*num('z')/1200-L*q);
+const ok=P.every(p=>p.free>=rate);
+out+=`<section><h2>${ok?'Dieses Haus passt in alle Phasen':'Dieses Haus wird in mindestens einer Phase zu teuer'}</h2>${line('Gesamtkosten',eur(total))}${line('davon Kaufnebenkosten',eur(price*nk))}${line('Bankdarlehen',eur(L))}${line('Monatsrate aller Darlehen',eur(rate))}${line('Restschuld Bank nach '+num('jz')+' Jahren',eur(r))}${own<price*nk?'<p class="sub" style="color:var(--neg)">Eure eigenen Mittel decken nicht einmal die Kaufnebenkosten. Viele Banken verlangen das.</p>':''}</section>`}
+return out+`<section><h2>Phase für Phase</h2>${P.map(p=>{const v=rate===null?p.free:p.free-rate;return line(esc(p.x.n)+`<span class="sub">ab ${name(idx(p.x.s))}, ${rate===null?'frei für Darlehensraten':v<0?'fehlt pro Monat':'bleibt zusätzlich zum Puffer'}</span>`,`<span style="color:${v<0?'var(--neg)':'var(--save)'}">${eur(v)}</span>`)}).join('')}</section>`}
+function hausView(){draft();const P=phases();
+const ph=H.ph.map((x,k)=>{const d=P.find(p=>p.x===x);const f=(key,l,t,ph)=>`<label>${l}<input data-p="${k}.${key}" type="${t}" value="${esc(x[key]??'')}" placeholder="${ph||''}"></label>`;
+return`<div class="ph"><div class="hf">${f('n','Name','text')}${f('s','Beginnt','month')}${f('i','Netto-Einnahmen','number',d&&Math.round(d.bi))}${f('o','Ausgaben ohne Haus','number',d&&Math.round(d.bo))}</div><button data-rm="${k}" class="sub">Phase entfernen</button></div>`}).join('');
+const cs=Object.keys(cats).filter(c=>cats[c]!='in').map(c=>`<label class="ck"><input type="checkbox" data-w="${esc(c)}" ${H.weg.includes(c)?'checked':''}>${esc(c)}</label>`).join('');
+return`<div id="hr">${calc()}</div><section><h2>Lebensphasen</h2><p class="sub">Leere Felder übernehmen die wiederkehrenden Posten aus eurem Haushaltsbuch (grau angezeigt). Elternzeit, Teilzeit oder ein zweites Kind könnt ihr überschreiben.</p>${ph}<button class="primary" id="addph">Phase hinzufügen</button></section>
+<section><h2>Das fällt mit dem Haus weg</h2>${cs}</section>${HF.map(([t,l])=>`<section><h2>${t}</h2><div class="hf">${l.map(([k,n,def])=>`<label>${n}<input data-v="${k}" type="number" step="any" min="0" inputmode="decimal" value="${esc(H.v[k]??'')}" placeholder="${def}"></label>`).join('')}</div></section>`).join('')}
+<p class="sub">Grobe Orientierung, keine Finanzberatung. Zins und Kosten sind Annahmen. Bauspardarlehen gilt als zuteilungsreif.</p><button class="primary" id="hsave">Eingaben speichern</button>`}
+document.addEventListener('input',e=>{if(tab!='h')return;const t=e.target,x=t.dataset;if(x.v)H.v[x.v]=t.value;else if(x.p){const[k,key]=x.p.split('.');H.ph[k][key]=t.value}else if(x.w)H.weg=t.checked?[...H.weg,x.w]:H.weg.filter(c=>c!=x.w);else return;dirty=true;$('#hr').innerHTML=calc()});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||tab!='h')return;
+if(b.id=='addph'){H.ph.push({n:'Zweites Kind',s:iso(cur+24)});dirty=true;render()}else if(b.dataset.rm){H.ph.splice(+b.dataset.rm,1);dirty=true;render()}
+else if(b.id=='hsave'){const copy=JSON.parse(JSON.stringify(H));commit(x=>{x.haus=copy},'Eigenheim').then(()=>{if(JSON.stringify(haus)==JSON.stringify(copy))dirty=false})}});
 const f=$('#f');
 function form(k){edit=k;editId=k===null?null:items[k].id;const p=k===null?{n:'',w:'Familie',a:'',c:'Lebensmittel',f:0,s:iso(cur),e:''}:items[k];f.c.innerHTML=Object.keys(cats).map(c=>`<option>${esc(c)}</option>`).join('')+'<option value="+">Neue Kategorie anlegen</option>';for(const x of ['n','w','a','c','f','s','e'])f[x].value=p[x];$('#nc').hidden=true;f.cn.required=false;$('#dt').textContent=k===null?'Neuer Posten':'Posten bearbeiten';$('#del').style.visibility=k===null?'hidden':'visible';$('#del').textContent='Löschen';f.ab.value=f.neu.value='';f.ab.required=f.neu.required=false;f.ab.min=iso(idx(p.s)+1);f.ab.max=p.e;$('#chg').open=false;$('#chg').hidden=k===null||!+p.f;$('#dlg').showModal()}
 f.ab.oninput=f.neu.oninput=()=>{f.neu.required=!!f.ab.value;f.ab.required=!!f.neu.value};
@@ -122,7 +163,7 @@ let conn=null;try{conn=JSON.parse(localStorage.getItem('hb-conn'))}catch(e){}
 const base=JSON.stringify(cats),status=t=>$('#st').textContent=t;
 async function api(path,opt={}){const r=await fetch('https://api.github.com/repos/'+conn.repo+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+conn.token,Accept:'application/vnd.github+json'}});if(!r.ok){const e=Error(r.status);e.code=r.status;throw e}return r.json()}
 async function pull(){try{const j=await api('/contents/data.json');const t=new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g,'')),c=>c.charCodeAt(0)));return{data:JSON.parse(t),sha:j.sha}}catch(e){if(e.code!=404)throw e;await api('');return{data:{cats:JSON.parse(base),items:[]}}}}
-const show=x=>{cats=x.cats;items=x.items;render()};
+const show=x=>{cats=x.cats;items=x.items;haus=x.haus||null;render()};
 const why=e=>e.code==401?'Token ungültig oder abgelaufen.':e.code==403?'Dem Token fehlt die Berechtigung.':e.code==404?'Repository nicht gefunden.':'Keine Verbindung zu GitHub.';
 let queue=Promise.resolve();const run=fn=>queue=queue.then(fn);
 const load=()=>run(async()=>{if(!conn)return status('Noch nicht verbunden.');status('Lädt …');try{show((await pull()).data);status('Aktuell.')}catch(e){status(why(e))}});
